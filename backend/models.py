@@ -37,6 +37,8 @@ class Booking(Base):
     slot = Column(String, default="Today 12-2 PM")
     visit_fee = Column(Integer, default=199)
     estimated_cost = Column(Integer, default=2499)
+    diagnosis_notes = Column(Text, default="")
+    quote_approved = Column(Boolean, default=False)
     payment_status = Column(String, default="Pending")  # Paid, Pending, COD, Failed
     payment_method = Column(String, default="UPI")
     status = Column(String, default="Unassigned")  # Unassigned, Assigned, In Progress, Completed
@@ -44,6 +46,17 @@ class Booking(Base):
     lat = Column(Float, default=13.085)
     lng = Column(Float, default=80.210)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class Device(Base):
+    __tablename__ = "devices"
+
+    id = Column(Integer, primary_key=True, index=True)
+    owner_email = Column(String, index=True, nullable=False)
+    name = Column(String, nullable=False)
+    serial_number = Column(String, nullable=False)
+    warranty_status = Column(String, default="Pay-per-Visit")
+    health_score = Column(String, default="90%")
 
 
 class Ticket(Base):

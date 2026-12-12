@@ -1,4 +1,4 @@
-export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "";
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -30,16 +30,29 @@ export interface BookingItem {
   code: string;
   customer_name: string;
   customer_phone: string;
+  customer_email?: string;
+  address?: string;
   brand: string;
   issue: string;
   mode: string;
   slot: string;
   visit_fee: number;
   estimated_cost: number;
+  diagnosis_notes?: string;
+  quote_approved?: boolean;
   payment_status: string;
   payment_method: string;
   status: string;
   executive_name: string | null;
+}
+
+export interface DeviceItem {
+  id: number;
+  owner_email: string;
+  name: string;
+  serial_number: string;
+  warranty_status: string;
+  health_score: string;
 }
 
 export interface TicketItem {
@@ -96,9 +109,31 @@ export interface AuthUser {
   executive_id?: number | null;
 }
 
+export interface ReviewItem {
+  id: number;
+  booking_code: string;
+  customer_name: string;
+  executive_id: number | null;
+  rating: number;
+  comment: string;
+  created_at?: string;
+}
+
+export interface NotificationItem {
+  id: number;
+  user_email: string;
+  title: string;
+  message: string;
+  type: string;
+  is_read: boolean;
+  created_at?: string;
+}
+
 export const api = {
   login: (email: string, password: string) =>
     req<AuthUser>("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
+  register: (data: { name: string; email: string; phone: string; password: string; zone?: string }) =>
+    req<AuthUser>("/api/auth/register", { method: "POST", body: JSON.stringify(data) }),
 
   createExecutive: (data: { name: string; email: string; password: string; zone: string; skill_level: string; work_type: string }) =>
     req<ExecutiveItem>("/api/executives", { method: "POST", body: JSON.stringify(data) }),
@@ -115,7 +150,16 @@ export const api = {
   aiTriage: (brand: string, issue: string, description = "") =>
     req<TriageResult>("/api/ai/triage", { method: "POST", body: JSON.stringify({ brand, issue, description }) }),
 
-  listBookings: () => req<BookingItem[]>("/api/bookings"),
+  listBookings: (customerEmail?: string) =>
+    req<BookingItem[]>(customerEmail ? `/api/bookings?customer_email=${encodeURIComponent(customerEmail)}` : "/api/bookings"),
+  approveQuote: (code: string) =>
+    req<{ code: string; quote_approved: boolean; payment_status: string }>(`/api/bookings/${code}/approve-quote`, { method: "POST" }),
+  listDevices: (ownerEmail?: string) =>
+    req<DeviceItem[]>(ownerEmail ? `/api/devices?owner_email=${encodeURIComponent(ownerEmail)}` : "/api/devices"),
+  addDevice: (data: { owner_email: string; name: string; serial_number: string; warranty_status: string }) =>
+    req<DeviceItem>("/api/devices", { method: "POST", body: JSON.stringify(data) }),
+  getAnalytics: () =>
+    req<{ total_bookings: number; completed: number; unassigned: number; zones: Array<{ zone: string; total: number; online: number }> }>("/api/analytics"),
   createBooking: (data: Record<string, unknown>) =>
     req<{ code: string; status: string; assigned_executive: string | null; ticket_raised: string | null; triage: TriageResult }>("/api/bookings", {
       method: "POST",
@@ -153,4 +197,15 @@ export const api = {
   listPayments: () => req<PaymentItem[]>("/api/payments"),
   createPaymentLink: (data: { ticket_code: string; customer_name: string; amount: number; method: string }) =>
     req<PaymentItem>("/api/payments/link", { method: "POST", body: JSON.stringify(data) }),
+  markPaymentPaid: (txnId: string) =>
+    req<PaymentItem>(`/api/payments/${txnId}/pay`, { method: "POST" }),
+
+  listReviews: () => req<ReviewItem[]>("/api/reviews"),
+  createReview: (data: { booking_code: string; customer_name: string; rating: number; comment: string }) =>
+    req<ReviewItem>("/api/reviews", { method: "POST", body: JSON.stringify(data) }),
+
+  listNotifications: (email: string) =>
+    req<NotificationItem[]>(`/api/notifications?email=${encodeURIComponent(email)}`),
+  markNotificationsRead: (email: string) =>
+    req<{ ok: boolean }>("/api/notifications/read", { method: "PATCH", body: JSON.stringify({ email }) }),
 };

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { api, AuthUser, BookingItem, TicketItem, PaymentItem, ChatMsg } from "@/lib/api";
+import { api, AuthUser, BookingItem, TicketItem, PaymentItem, ChatMsg, DeviceItem, NotificationItem, ReviewItem } from "@/lib/api";
 import { WorkspaceShell, NavItem } from "@/components/WorkspaceShell";
 import { Laptop3DViewer } from "@/components/Laptop3DViewer";
 
@@ -29,8 +29,17 @@ export default function CustomerDashboardPage() {
   const [dateFilter, setDateFilter] = useState("Today");
   const [search, setSearch] = useState("");
   const [bookings, setBookings] = useState<BookingItem[]>([]);
+  const [devices, setDevices] = useState<DeviceItem[]>([]);
   const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [payments, setPayments] = useState<PaymentItem[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [reviews, setReviews] = useState<ReviewItem[]>([]);
+  const [reviewBooking, setReviewBooking] = useState<string | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [devName, setDevName] = useState("");
+  const [devSerial, setDevSerial] = useState("");
+  const [devWarranty, setDevWarranty] = useState("Dude Care+ Active");
   const [activeTicket, setActiveTicket] = useState("FX-20481");
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [chatInput, setChatInput] = useState("");
@@ -45,21 +54,48 @@ export default function CustomerDashboardPage() {
 
   const notify = (m: string) => { setToast(m); setTimeout(() => setToast(null), 2800); };
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (email?: string) => {
     try {
-      const [b, t, p] = await Promise.all([api.listBookings(), api.listTickets(), api.listPayments()]);
-      setBookings(b); setTickets(t); setPayments(p);
+      const [b, t, p, d, n, rv] = await Promise.all([
+        api.listBookings(email),
+        api.listTickets(),
+        api.listPayments(),
+        api.listDevices(email),
+        email ? api.listNotifications(email) : Promise.resolve([]),
+        api.listReviews(),
+      ]);
+      setBookings(b); setTickets(t); setPayments(p); setDevices(d); setNotifications(n); setReviews(rv);
     } catch {}
   }, []);
 
   useEffect(() => {
+    let em: string | undefined;
     try {
       const saved = localStorage.getItem("fixflow_user");
-      if (saved) setUser(JSON.parse(saved) as AuthUser);
+      if (saved) {
+        const u = JSON.parse(saved) as AuthUser;
+        setUser(u);
+        em = u.email;
+      }
     } catch {}
     setChecked(true);
-    load();
+    load(em);
   }, [load]);
+
+  async function approveAndPay(code: string) {
+    await api.approveQuote(code);
+    await load(user?.email);
+    notify(`✅ Quote approved & paid for #${code}!`);
+  }
+
+  async function createDevice(e: React.FormEvent) {
+    e.preventDefault();
+    if (!user || !devName.trim() || !devSerial.trim()) return;
+    await api.addDevice({ owner_email: user.email, name: devName.trim(), serial_number: devSerial.trim(), warranty_status: devWarranty });
+    setDevName(""); setDevSerial("");
+    await load(user.email);
+    notify("✅ Laptop added to your Device Vault");
+  }
 
   useEffect(() => { api.getChat(activeTicket).then(setMsgs).catch(() => {}); }, [activeTicket]);
 
@@ -86,8 +122,35 @@ export default function CustomerDashboardPage() {
 
   async function escalateTicket(code: string) {
     await api.updateTicket(code, { column: "escalated", priority: "Critical" });
-    await load();
+    await load(user?.email);
     notify(`⚠️ Ticket #${code} escalated to Service Supervisor`);
+  }
+
+  async function submitReview(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reviewBooking) return;
+    await api.createReview({
+      booking_code: reviewBooking,
+      customer_name: user?.name || "Customer",
+      rating: reviewRating,
+      comment: reviewComment.trim(),
+    });
+    setReviewBooking(null);
+    setReviewComment("");
+    await load(user?.email);
+    notify("⭐ Thank you! Your engineer review was saved to Supabase.");
+  }
+
+  async function payPending(txnId: string) {
+    await api.markPaymentPaid(txnId);
+    await load(user?.email);
+    notify(`✅ Payment ${txnId} marked as Paid!`);
+  }
+
+  async function clearNotifications() {
+    if (!user?.email) return;
+    await api.markNotificationsRead(user.email);
+    await load(user.email);
   }
 
   if (!checked) return null;
@@ -130,9 +193,18 @@ export default function CustomerDashboardPage() {
           tab === "payments" ? "Invoices & Online Pay" : "Profile & Raise Query"
         }
         sectionDesc="Inspect your laptop issue in 3D, manage tickets, chat with support, or raise a new query."
-        onRefresh={load}
+        onRefresh={() => load(user?.email)}
         primaryAction={{ label: "+ Raise Query", onClick: () => setTab("profile") }}
       >
+        {notifications.some((n) => !n.is_read) && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-2.5 text-xs">
+            <div className="space-y-0.5">
+              <span className="font-bold text-cyan-400">Live Alerts ({notifications.filter((n) => !n.is_read).length}): </span>
+              <span className="text-[var(--ink)]">{notifications.find((n) => !n.is_read)?.title} — {notifications.find((n) => !n.is_read)?.message}</span>
+            </div>
+            <button onClick={clearNotifications} className="rounded-full theme-input px-3 py-1 text-[11px] font-bold hover:border-cyan-400">Mark Read</button>
+          </div>
+        )}
         <div className="mb-5 grid gap-4 sm:grid-cols-3">
           <div className="bento-blue rounded-2xl p-4"><div className="text-xs theme-muted">Active Bookings</div><div className="mt-2 text-2xl font-extrabold text-[var(--ink)]">{bookings.length}</div></div>
           <div className="bento-amber rounded-2xl p-4"><div className="text-xs theme-muted">Open Tickets</div><div className="mt-2 text-2xl font-extrabold text-[var(--ink)]">{tickets.filter((t) => t.column !== "resolved").length}</div></div>
@@ -151,10 +223,16 @@ export default function CustomerDashboardPage() {
                   {filtered.map((b) => (
                     <tr key={b.code} className="hover:bg-[var(--surface-soft)]">
                       <td className="py-3 font-mono font-bold text-cyan-400">#{b.code}</td>
-                      <td className="font-semibold text-[var(--ink)]">{b.brand} · {b.issue}</td>
+                      <td className="font-semibold text-[var(--ink)]">{b.brand} · {b.issue}{b.diagnosis_notes ? <div className="theme-muted text-[10px] font-normal">{b.diagnosis_notes}</div> : null}</td>
                       <td className="theme-muted">{b.executive_name || "Assigning…"}</td>
-                      <td><span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-bold text-emerald-300">{b.status}</span></td>
-                      <td className="flex gap-1 py-2.5">
+                      <td><span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-bold text-emerald-400">{b.status}</span></td>
+                      <td className="flex flex-wrap gap-1 py-2.5">
+                        {!b.quote_approved && b.status !== "Completed" && (
+                          <button onClick={() => approveAndPay(b.code)} className="rounded-lg bg-gradient-to-r from-cyan-500 to-indigo-500 px-2 py-1 text-[10px] font-bold text-white">Pay ₹{b.estimated_cost}</button>
+                        )}
+                        {b.status === "Completed" && !reviews.some((r) => r.booking_code === b.code) && (
+                          <button onClick={() => { setReviewBooking(b.code); setReviewRating(5); }} className="rounded-lg bg-amber-500/20 px-2 py-1 text-[10px] font-bold text-amber-400">Rate ★</button>
+                        )}
                         <button onClick={() => setInspectIssue(b.issue)} className="rounded-lg border border-[var(--border)] px-2 py-1 text-[10px] font-bold hover:border-cyan-400">3D View</button>
                         <button onClick={() => { setActiveTicket(b.code); setTab("chat"); }} className="rounded-lg bg-cyan-500 px-2 py-1 text-[10px] font-bold text-white">Chat</button>
                       </td>
@@ -162,6 +240,21 @@ export default function CustomerDashboardPage() {
                   ))}
                 </tbody>
               </table>
+              {reviewBooking && (
+                <form onSubmit={submitReview} className="mt-4 rounded-2xl theme-input p-4 text-xs">
+                  <div className="flex items-center justify-between font-bold text-[var(--ink)]">
+                    <span>Rate Repair #{reviewBooking}</span>
+                    <button type="button" onClick={() => setReviewBooking(null)} className="theme-muted">✕</button>
+                  </div>
+                  <div className="mt-2 flex items-center gap-2">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <button key={s} type="button" onClick={() => setReviewRating(s)} className={`rounded-lg px-2.5 py-1 font-bold ${reviewRating >= s ? "bg-amber-500 text-white" : "theme-input theme-muted"}`}>★ {s}</button>
+                    ))}
+                  </div>
+                  <input value={reviewComment} onChange={(e) => setReviewComment(e.target.value)} placeholder="Share feedback about the engineer & repair quality…" className="mt-2 w-full rounded-xl theme-input px-3 py-2 text-[var(--ink)] outline-none" />
+                  <button type="submit" className="mt-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 px-4 py-1.5 font-bold text-white">Submit Review</button>
+                </form>
+              )}
             </div>
 
             <div className="bento-card rounded-2xl p-5 lg:col-span-5">
@@ -197,21 +290,32 @@ export default function CustomerDashboardPage() {
         )}
 
         {tab === "vault" && (
-          <div className="grid gap-4 md:grid-cols-2">
-            {SAVED_LAPTOPS.map((lap) => (
-              <div key={lap.serial} className="bento-card rounded-2xl p-5">
-                <div className="flex items-center justify-between">
-                  <div className="text-base font-extrabold">{lap.name}</div>
-                  <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-500">Health {lap.health}</span>
+          <div className="space-y-5">
+            <form onSubmit={createDevice} className="bento-card grid gap-3 rounded-2xl p-5 md:grid-cols-4">
+              <div className="md:col-span-4 text-sm font-bold text-[var(--ink)]">+ Add Laptop to Device Vault</div>
+              <input required value={devName} onChange={(e) => setDevName(e.target.value)} placeholder="Model (e.g. HP Pavilion 14)" className="theme-input rounded-xl px-3 py-2 text-xs outline-none" />
+              <input required value={devSerial} onChange={(e) => setDevSerial(e.target.value)} placeholder="Serial / Service Tag" className="theme-input rounded-xl px-3 py-2 text-xs outline-none" />
+              <select value={devWarranty} onChange={(e) => setDevWarranty(e.target.value)} className="theme-input rounded-xl px-3 py-2 text-xs outline-none">
+                <option>Dude Care+ Active</option><option>Pay-per-Visit</option><option>Business AMC</option>
+              </select>
+              <button type="submit" className="rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 px-4 py-2 text-xs font-bold text-white">Save Laptop</button>
+            </form>
+            <div className="grid gap-4 md:grid-cols-2">
+              {devices.map((lap) => (
+                <div key={lap.id} className="bento-card rounded-2xl p-5">
+                  <div className="flex items-center justify-between">
+                    <div className="text-base font-extrabold">{lap.name}</div>
+                    <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold text-emerald-500">Health {lap.health_score}</span>
+                  </div>
+                  <div className="theme-muted mt-1 font-mono text-xs">S/N: {lap.serial_number}</div>
+                  <div className="mt-2 text-xs font-semibold text-cyan-500">{lap.warranty_status}</div>
+                  <div className="mt-4 flex gap-2">
+                    <Link href="/" className="rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 px-3.5 py-1.5 text-xs font-bold text-white">Book Service</Link>
+                    <button onClick={() => { setInspectIssue("Battery"); setTab("repairs"); }} className="theme-input rounded-xl px-3.5 py-1.5 text-xs font-bold">3D Inspect</button>
+                  </div>
                 </div>
-                <div className="theme-muted mt-1 font-mono text-xs">S/N: {lap.serial}</div>
-                <div className="mt-2 text-xs font-semibold text-cyan-500">{lap.warranty}</div>
-                <div className="mt-4 flex gap-2">
-                  <Link href="/" className="rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 px-3.5 py-1.5 text-xs font-bold text-white">Book Service</Link>
-                  <button onClick={() => { setInspectIssue("Battery"); setTab("repairs"); }} className="theme-input rounded-xl px-3.5 py-1.5 text-xs font-bold">3D Inspect</button>
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         )}
 
@@ -284,7 +388,12 @@ export default function CustomerDashboardPage() {
                     <td className="font-mono">#{p.ticket_code}</td><td>{p.method}</td>
                     <td className="font-bold text-[var(--ink)]">₹{p.amount.toLocaleString("en-IN")}</td>
                     <td><span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 font-semibold text-emerald-300">{p.status}</span></td>
-                    <td><button onClick={() => notify(`Receipt downloaded for ${p.txn_id}`)} className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-[10px] font-bold">Invoice</button></td>
+                    <td className="flex gap-1.5 py-2">
+                      {p.status !== "Paid" && (
+                        <button onClick={() => payPending(p.txn_id)} className="rounded-lg bg-gradient-to-r from-cyan-500 to-indigo-500 px-2.5 py-1 text-[10px] font-bold text-white">Pay Now</button>
+                      )}
+                      <button onClick={() => notify(`Receipt downloaded for ${p.txn_id}`)} className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-[10px] font-bold">Invoice</button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

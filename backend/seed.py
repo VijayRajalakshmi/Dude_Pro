@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Session
-from models import FieldExecutive, Booking, Ticket, ChatMessage, Payment
+from models import FieldExecutive, Booking, Ticket, ChatMessage, Payment, Device
 
 
 def seed_if_empty(db: Session):
@@ -17,13 +17,20 @@ def seed_if_empty(db: Session):
     db.commit()
 
     bookings = [
-        Booking(code="FX-20512", customer_name="Priya Raman", customer_phone="+91 98400 12345", address="12, 3rd Ave, Anna Nagar", brand="Dell", issue="Screen", mode="Doorstep", slot="Today 12-2 PM", visit_fee=199, estimated_cost=3850, payment_status="Paid", payment_method="UPI", status="Assigned", executive_id=execs[0].id, lat=13.087, lng=80.212),
-        Booking(code="FX-20511", customer_name="Rahul S", customer_phone="+91 98401 55210", address="45, Usman Rd, T. Nagar", brand="Apple MacBook", issue="Battery", mode="Pickup", slot="Today 2-4 PM", visit_fee=149, estimated_cost=4500, payment_status="Pending", payment_method="Card", status="Unassigned", lat=13.040, lng=80.233),
-        Booking(code="FX-20510", customer_name="Anita M", customer_phone="+91 98402 88100", address="88, OMR Thoraipakkam", brand="HP", issue="No Power", mode="Doorstep", slot="Today 2-4 PM", visit_fee=199, estimated_cost=3499, payment_status="Pending", payment_method="UPI", status="Unassigned", lat=12.940, lng=80.235),
-        Booking(code="FX-20509", customer_name="Gopal K", customer_phone="+91 98403 11223", address="Walk-in Anna Nagar Hub", brand="Lenovo", issue="Keyboard", mode="Walk-in", slot="Today 10-12 AM", visit_fee=0, estimated_cost=899, payment_status="Paid", payment_method="UPI", status="In Progress", executive_id=execs[1].id, lat=13.085, lng=80.210),
-        Booking(code="FX-20508", customer_name="Fatima Z", customer_phone="+91 98404 99887", address="19, Velachery Main Rd", brand="Asus", issue="Slow / Virus", mode="Doorstep", slot="Today 10-12 AM", visit_fee=199, estimated_cost=599, payment_status="Paid", payment_method="UPI", status="Completed", executive_id=execs[3].id, lat=12.980, lng=80.220),
+        Booking(code="FX-20512", customer_name="Pravin", customer_phone="+91 98400 12345", customer_email="Pravin@gmail.com", address="12, 3rd Ave, Anna Nagar, Chennai", brand="Dell", issue="Screen", mode="Doorstep", slot="Today 12-2 PM", visit_fee=199, estimated_cost=3850, diagnosis_notes="Faulty eDP display IC", payment_status="Paid", payment_method="UPI", status="Assigned", executive_id=execs[0].id, lat=13.087, lng=80.212),
+        Booking(code="FX-20511", customer_name="Priya Raman", customer_phone="+91 98401 55210", customer_email="Priya@gmail.com", address="45, Usman Rd, T. Nagar, Chennai", brand="Apple MacBook", issue="Battery", mode="Pickup", slot="Today 2-4 PM", visit_fee=149, estimated_cost=4500, payment_status="Pending", payment_method="Card", status="Unassigned", lat=13.040, lng=80.233),
+        Booking(code="FX-20510", customer_name="Anita M", customer_phone="+91 98402 88100", customer_email="anita@gmail.com", address="88, OMR Thoraipakkam, Chennai", brand="HP", issue="No Power", mode="Doorstep", slot="Today 2-4 PM", visit_fee=199, estimated_cost=3499, payment_status="Pending", payment_method="UPI", status="Unassigned", lat=12.940, lng=80.235),
+        Booking(code="FX-20509", customer_name="Pravin", customer_phone="+91 98400 12345", customer_email="Pravin@gmail.com", address="Walk-in Anna Nagar Hub", brand="Lenovo", issue="Keyboard", mode="Walk-in", slot="Today 10-12 AM", visit_fee=0, estimated_cost=899, payment_status="Paid", payment_method="UPI", status="In Progress", executive_id=execs[1].id, lat=13.085, lng=80.210),
+        Booking(code="FX-20508", customer_name="Fatima Z", customer_phone="+91 98404 99887", customer_email="fatima@gmail.com", address="19, Velachery Main Rd, Chennai", brand="Asus", issue="Slow / Virus", mode="Doorstep", slot="Today 10-12 AM", visit_fee=199, estimated_cost=599, quote_approved=True, payment_status="Paid", payment_method="UPI", status="Completed", executive_id=execs[3].id, lat=12.980, lng=80.220),
     ]
     db.add_all(bookings)
+
+    devices = [
+        Device(owner_email="Pravin@gmail.com", name="Dell Inspiron 15", serial_number="DL-9942-IND", warranty_status="Dude Care+ Active (240d left)", health_score="92%"),
+        Device(owner_email="Pravin@gmail.com", name="MacBook Air M2", serial_number="FVFX-8812-APP", warranty_status="Pay-per-Visit", health_score="86%"),
+        Device(owner_email="Priya@gmail.com", name="MacBook Pro 14", serial_number="C02X-4410-APP", warranty_status="Dude Care+ Active (180d left)", health_score="95%"),
+    ]
+    db.add_all(devices)
 
     tickets = [
         Ticket(code="FX-20481", booking_code="FX-20512", title="Dell Inspiron – display IC replacement", customer_name="Priya Raman", executive_name="Arun Kumar", column="waiting", priority="High", sla_text="2d 4h", sla_pct=55, ai_diagnosis="Faulty display IC; spare ordered"),

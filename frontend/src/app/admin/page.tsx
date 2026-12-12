@@ -39,6 +39,7 @@ export default function AdminPage() {
   const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [executives, setExecutives] = useState<ExecutiveItem[]>([]);
   const [payments, setPayments] = useState<PaymentItem[]>([]);
+  const [zones, setZones] = useState<Array<{ zone: string; total: number; online: number }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -59,10 +60,17 @@ export default function AdminPage() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [b, t, e, p] = await Promise.all([api.listBookings(), api.listTickets(), api.listExecutives(), api.listPayments()]);
-      setBookings(b); setTickets(t); setExecutives(e); setPayments(p); setError(null);
+      const [b, t, e, p, an] = await Promise.all([api.listBookings(), api.listTickets(), api.listExecutives(), api.listPayments(), api.getAnalytics()]);
+      setBookings(b); setTickets(t); setExecutives(e); setPayments(p); setZones(an.zones); setError(null);
     } catch { setError("Python FastAPI backend is not running on http://127.0.0.1:8000"); }
   }, []);
+
+  async function manualAssign(code: string, execId: number) {
+    if (!execId) return;
+    await api.assignExecutive(code, execId);
+    await loadAll();
+    notify(`✅ Assigned engineer to #${code}`);
+  }
 
   useEffect(() => {
     try {
@@ -278,17 +286,11 @@ export default function AdminPage() {
             </div>
 
             <div className="bento-card rounded-2xl p-5 lg:col-span-5">
-              <h3 className="mb-3 text-sm font-bold text-[var(--ink)]">Zone Coverage &amp; Capacity</h3>
+              <h3 className="mb-3 text-sm font-bold text-[var(--ink)]">Live Zone Coverage &amp; Capacity</h3>
               <div className="space-y-2.5 text-xs">
-                {[
-                  ["Anna Nagar Hub", "92%", "2 L3 · 1 L2 online"],
-                  ["T. Nagar & Guindy", "78%", "2 L2 online"],
-                  ["OMR & Velachery", "64%", "1 L1 · 1 L2 online"],
-                  ["Adyar Lab", "85%", "Chip-level & Standby pool"],
-                ].map(([z, pct, info]) => (
-                  <div key={z} className="theme-input rounded-xl p-2.5">
-                    <div className="flex justify-between font-semibold"><span>{z}</span><span className="text-cyan-500">{pct}</span></div>
-                    <div className="theme-muted text-[10px]">{info}</div>
+                {zones.map((z) => (
+                  <div key={z.zone} className="theme-input rounded-xl p-2.5">
+                    <div className="flex justify-between font-semibold"><span>{z.zone}</span><span className="text-cyan-500">{z.online} / {z.total} online</span></div>
                   </div>
                 ))}
               </div>
@@ -308,7 +310,18 @@ export default function AdminPage() {
                     <td className="py-3 font-mono font-bold text-cyan-400">#{b.code}</td>
                     <td className="font-semibold text-[var(--ink)]">{b.customer_name}</td>
                     <td>{b.brand} · {b.issue}</td><td>{b.mode}</td><td>{b.slot}</td>
-                    <td>{b.executive_name || <span className="font-semibold text-red-400">Unassigned</span>}</td>
+                    <td>
+                      <select
+                        value=""
+                        onChange={(e) => manualAssign(b.code, Number(e.target.value))}
+                        className="theme-input rounded-lg px-2 py-1 text-[11px]"
+                      >
+                        <option value="">{b.executive_name ? `✓ ${b.executive_name}` : "Assign Engineer…"}</option>
+                        {executives.filter((ex) => ex.status !== "offline").map((ex) => (
+                          <option key={ex.id} value={ex.id}>{ex.name} ({ex.zone})</option>
+                        ))}
+                      </select>
+                    </td>
                     <td>{b.payment_status} ({b.payment_method})</td>
                     <td><span className="rounded-full bg-[var(--surface-soft)] px-2.5 py-0.5 font-semibold">{b.status}</span></td>
                   </tr>

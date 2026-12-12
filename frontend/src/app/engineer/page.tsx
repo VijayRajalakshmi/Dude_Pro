@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { api, AuthUser, BookingItem, ExecutiveItem } from "@/lib/api";
+import { api, AuthUser, BookingItem, ExecutiveItem, ChatMsg } from "@/lib/api";
 import { WorkspaceShell, NavItem } from "@/components/WorkspaceShell";
 
-type Tab = "desk" | "open" | "assigned" | "profile";
+type Tab = "desk" | "open" | "assigned" | "chat" | "profile";
 
 const NAV_ITEMS: NavItem[] = [
   { key: "desk", label: "Daily Desk", icon: "📋", group: "YOUR WORKSPACE" },
   { key: "open", label: "Open Jobs Queue", icon: "⚡", group: "YOUR WORKSPACE" },
   { key: "assigned", label: "My Assigned Jobs", icon: "✓", group: "YOUR WORKSPACE" },
+  { key: "chat", label: "Customer Chat", icon: "💬", group: "YOUR WORKSPACE" },
   { key: "profile", label: "My Profile", icon: "👤", group: "ACCOUNT" },
 ];
 
@@ -27,6 +28,15 @@ export default function EngineerPortalPage() {
   const [me, setMe] = useState<ExecutiveItem | null>(null);
   const [bookings, setBookings] = useState<BookingItem[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Diagnosis / Quote modal & UPI QR modal & Chat
+  const [diagJob, setDiagJob] = useState<BookingItem | null>(null);
+  const [diagNotes, setDiagNotes] = useState("");
+  const [diagQuote, setDiagQuote] = useState(3850);
+  const [qrJob, setQrJob] = useState<BookingItem | null>(null);
+  const [chatCode, setChatCode] = useState("FX-20512");
+  const [msgs, setMsgs] = useState<ChatMsg[]>([]);
+  const [chatInput, setChatInput] = useState("");
 
   const notify = (m: string) => { setToast(m); setTimeout(() => setToast(null), 2800); };
 
@@ -76,6 +86,27 @@ export default function EngineerPortalPage() {
       await loadData(me.id);
       notify(`✅ Picked job #${code}!`);
     } catch (err) { notify(err instanceof Error ? err.message : "Go Online first to pick jobs"); }
+  }
+
+  useEffect(() => {
+    if (engUser) api.getChat(chatCode).then(setMsgs).catch(() => {});
+  }, [engUser, chatCode]);
+
+  async function submitDiagnosis(e: React.FormEvent) {
+    e.preventDefault();
+    if (!me || !diagJob) return;
+    await api.updateBookingStatus(diagJob.code, "In Progress", diagNotes, diagQuote);
+    setDiagJob(null);
+    await loadData(me.id);
+    notify(`✅ Diagnosis & quote ₹${diagQuote} sent to customer for #${diagJob.code}`);
+  }
+
+  async function sendEngChat() {
+    if (!chatInput.trim() || !engUser) return;
+    const text = chatInput.trim();
+    setChatInput("");
+    await api.postChat(chatCode, { sender: "executive", sender_name: engUser.name, content: text, ask_ai: false });
+    setMsgs(await api.getChat(chatCode));
   }
 
   async function setJobStatus(code: string, status: string) {
@@ -196,9 +227,20 @@ export default function EngineerPortalPage() {
                       <div className="flex justify-between font-mono font-bold text-cyan-400"><span>#{b.code}</span><span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] text-emerald-300">{b.status}</span></div>
                       <div className="mt-1 text-sm font-bold text-[var(--ink)]">{b.brand} · {b.issue}</div>
                       <div className="mt-0.5 theme-muted">👤 {b.customer_name} ({b.customer_phone})</div>
-                      <div className="mt-2.5 flex gap-1.5">
-                        {b.status === "Assigned" && <button onClick={() => setJobStatus(b.code, "In Progress")} className="rounded-lg bg-cyan-500 px-3 py-1 font-bold text-white">Start Repair</button>}
-                        {b.status !== "Completed" && <button onClick={() => setJobStatus(b.code, "Completed")} className="rounded-lg bg-emerald-600 px-3 py-1 font-bold text-white">Mark Completed ✓</button>}
+                      {b.address && <div className="mt-0.5 theme-muted text-[11px]">📍 {b.address}</div>}
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {b.address && (
+                          <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address)}`} target="_blank" rel="noreferrer" className="rounded-lg border border-[var(--border)] px-2.5 py-1 font-bold hover:border-cyan-400">🗺️ Navigate</a>
+                        )}
+                        <button onClick={() => { setChatCode(b.code); setTab("chat"); }} className="rounded-lg border border-[var(--border)] px-2.5 py-1 font-bold hover:border-cyan-400">💬 Chat</button>
+                        {b.status !== "Completed" && (
+                          <button onClick={() => { setDiagJob(b); setDiagNotes(b.diagnosis_notes || ""); setDiagQuote(b.estimated_cost); }} className="rounded-lg bg-cyan-500 px-2.5 py-1 font-bold text-white">🔧 Diagnose &amp; Quote</button>
+                        )}
+                        {b.status !== "Completed" && (
+                          <button onClick={() => setQrJob(b)} className="rounded-lg bg-indigo-500 px-2.5 py-1 font-bold text-white">📱 UPI QR</button>
+                        )}
+                        {b.status === "Assigned" && <button onClick={() => setJobStatus(b.code, "In Progress")} className="rounded-lg bg-cyan-500/20 px-2.5 py-1 font-bold text-cyan-400">Start</button>}
+                        {b.status !== "Completed" && <button onClick={() => setJobStatus(b.code, "Completed")} className="rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white">Complete ✓</button>}
                       </div>
                     </div>
                   ))}
@@ -221,6 +263,29 @@ export default function EngineerPortalPage() {
             </div>
           )}
 
+          {tab === "chat" && (
+            <div className="bento-card flex h-[55vh] flex-col rounded-2xl p-4 md:col-span-2">
+              <div className="flex items-center justify-between border-b border-[var(--border)] pb-2 text-sm font-bold">
+                <span>Customer Chat · #{chatCode}</span>
+                <select value={chatCode} onChange={(e) => setChatCode(e.target.value)} className="theme-input rounded-lg px-2.5 py-1 text-xs">
+                  {myJobs.map((j) => <option key={j.code} value={j.code}>#{j.code} · {j.customer_name}</option>)}
+                </select>
+              </div>
+              <div className="flex-1 space-y-2 overflow-y-auto py-3 text-xs">
+                {msgs.map((m) => (
+                  <div key={m.id} className={`max-w-[75%] rounded-2xl px-3.5 py-2 ${m.sender === "executive" ? "ml-auto bg-cyan-500 text-white" : "bg-[var(--surface-soft)] text-[var(--ink)]"}`}>
+                    <div className="text-[10px] opacity-60">{m.sender_name || m.sender}</div>
+                    <div>{m.content}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-2 border-t border-[var(--border)] pt-3">
+                <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && sendEngChat()} placeholder="Message customer…" className="theme-input flex-1 rounded-xl px-3.5 py-2 text-xs outline-none" />
+                <button onClick={sendEngChat} className="rounded-xl bg-cyan-500 px-4 py-2 text-xs font-bold text-white">Send</button>
+              </div>
+            </div>
+          )}
+
           {tab === "profile" && (
             <div className="bento-card rounded-2xl p-5 md:col-span-2">
               <h3 className="text-sm font-bold text-[var(--ink)]">Engineer Profile &amp; Availability</h3>
@@ -234,6 +299,40 @@ export default function EngineerPortalPage() {
           )}
         </div>
       </WorkspaceShell>
+
+      {diagJob && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-sm">
+          <form onSubmit={submitDiagnosis} className="bento-card w-full max-w-md rounded-3xl p-6">
+            <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
+              <h3 className="text-base font-extrabold">Diagnosis &amp; Quote · #{diagJob.code}</h3>
+              <button type="button" onClick={() => setDiagJob(null)}>✕</button>
+            </div>
+            <div className="mt-4 space-y-3 text-xs">
+              <div><label className="theme-muted">Fault / Diagnosis Notes</label><textarea required value={diagNotes} onChange={(e) => setDiagNotes(e.target.value)} rows={3} placeholder="e.g. Display IC shorted, needs replacement…" className="theme-input mt-1 w-full rounded-xl px-3 py-2 outline-none" /></div>
+              <div><label className="theme-muted">Final Quote Amount (₹)</label><input required type="number" value={diagQuote} onChange={(e) => setDiagQuote(Number(e.target.value))} className="theme-input mt-1 w-full rounded-xl px-3 py-2 outline-none" /></div>
+              <button type="submit" className="w-full rounded-full bg-gradient-to-r from-cyan-500 to-indigo-500 py-2.5 font-bold text-white">Send Quote to Customer →</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {qrJob && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="bento-card w-full max-w-sm rounded-3xl p-6 text-center">
+            <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
+              <h3 className="text-base font-extrabold">Collect Payment · #{qrJob.code}</h3>
+              <button onClick={() => setQrJob(null)}>✕</button>
+            </div>
+            <div className="mt-4 text-3xl font-extrabold text-cyan-400">₹{qrJob.estimated_cost.toLocaleString("en-IN")}</div>
+            <div className="mx-auto my-4 grid h-36 w-36 place-items-center rounded-2xl border-4 border-white bg-white font-mono text-xs font-bold text-slate-900">
+              [ UPI QR · DUDE PRO ]
+            </div>
+            <p className="theme-muted text-xs">Ask {qrJob.customer_name} to scan via GPay / PhonePe / Paytm</p>
+            <button onClick={() => { setJobStatus(qrJob.code, "Completed"); setQrJob(null); }} className="mt-4 w-full rounded-full bg-emerald-600 py-2.5 text-xs font-bold text-white">✓ Confirm Paid &amp; Close Job</button>
+          </div>
+        </div>
+      )}
+
       {toast && <div className="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-full border border-cyan-500/40 bg-[#111c28] px-5 py-2.5 text-xs font-semibold text-white shadow-xl">{toast}</div>}
     </>
   );

@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from database import Base, engine, get_db, SessionLocal
-from models import FieldExecutive, Booking, Ticket, ChatMessage, Payment
+from models import FieldExecutive, Booking, Ticket, ChatMessage, Payment, Device
 from seed import seed_if_empty
 from ai_engine import ai_triage, ai_rank_executives, ai_chat_reply
 
@@ -115,6 +115,13 @@ class AvailabilityIn(BaseModel):
     status: str  # available, offline, busy, travel
 
 
+class DeviceIn(BaseModel):
+    owner_email: str
+    name: str
+    serial_number: str
+    warranty_status: str = "Pay-per-Visit"
+
+
 class PaymentLinkIn(BaseModel):
     ticket_code: str
     customer_name: str
@@ -166,8 +173,11 @@ def run_ai_triage(body: TriageIn):
 
 # ---------- Bookings & Dispatch ----------
 @app.get("/api/bookings")
-def list_bookings(db: Session = Depends(get_db)):
-    rows = db.query(Booking).order_by(Booking.id.desc()).all()
+def list_bookings(customer_email: Optional[str] = None, db: Session = Depends(get_db)):
+    q = db.query(Booking)
+    if customer_email:
+        q = q.filter(Booking.customer_email.ilike(customer_email.strip()))
+    rows = q.order_by(Booking.id.desc()).all()
     exec_map = {e.id: e.name for e in db.query(FieldExecutive).all()}
     return [
         {
@@ -175,12 +185,16 @@ def list_bookings(db: Session = Depends(get_db)):
             "code": b.code,
             "customer_name": b.customer_name,
             "customer_phone": b.customer_phone,
+            "customer_email": b.customer_email,
+            "address": b.address,
             "brand": b.brand,
             "issue": b.issue,
             "mode": b.mode,
             "slot": b.slot,
             "visit_fee": b.visit_fee,
             "estimated_cost": b.estimated_cost,
+            "diagnosis_notes": b.diagnosis_notes,
+            "quote_approved": b.quote_approved,
             "payment_status": b.payment_status,
             "payment_method": b.payment_method,
             "status": b.status,
@@ -190,6 +204,63 @@ def list_bookings(db: Session = Depends(get_db)):
         }
         for b in rows
     ]
+
+
+@app.post("/api/bookings/{code}/approve-quote")
+def approve_quote(code: str, db: Session = Depends(get_db)):
+    b = db.query(Booking).filter(Booking.code == code).first()
+    if not b:
+        raise HTTPException(status_code=404, detail="Booking not found")
+    b.quote_approved = True
+    b.payment_status = "Paid"
+    db.add(Payment(
+        txn_id=f"TXN{random.randint(10000, 99999)}",
+        ticket_code=b.code,
+        customer_name=b.customer_name,
+        method="UPI",
+        amount=b.estimated_cost,
+        status="Paid",
+        payment_link=f"https://pay.dudepro.in/{b.code}",
+    ))
+    db.add(ChatMessage(ticket_code=b.code, sender="system", sender_name="Dude Pro", content=f"Customer approved & paid quote ₹{b.estimated_cost} via UPI."))
+    db.commit()
+    return {"code": b.code, "quote_approved": True, "payment_status": b.payment_status}
+
+
+# ---------- Device Vault & Analytics ----------
+@app.get("/api/devices")
+def list_devices(owner_email: Optional[str] = None, db: Session = Depends(get_db)):
+    q = db.query(Device)
+    if owner_email:
+        q = q.filter(Device.owner_email.ilike(owner_email.strip()))
+    return q.all()
+
+
+@app.post("/api/devices")
+def add_device(body: DeviceIn, db: Session = Depends(get_db)):
+    d = Device(owner_email=body.owner_email.strip(), name=body.name, serial_number=body.serial_number, warranty_status=body.warranty_status)
+    db.add(d)
+    db.commit()
+    db.refresh(d)
+    return d
+
+
+@app.get("/api/analytics")
+def get_analytics(db: Session = Depends(get_db)):
+    execs = db.query(FieldExecutive).all()
+    bks = db.query(Booking).all()
+    zones: Dict[str, dict] = {}
+    for ex in execs:
+        z = zones.setdefault(ex.zone, {"zone": ex.zone, "total": 0, "online": 0})
+        z["total"] += 1
+        if ex.status != "offline":
+            z["online"] += 1
+    return {
+        "total_bookings": len(bks),
+        "completed": sum(1 for b in bks if b.status == "Completed"),
+        "unassigned": sum(1 for b in bks if b.status == "Unassigned"),
+        "zones": list(zones.values()),
+    }
 
 
 @app.post("/api/bookings")
@@ -319,6 +390,8 @@ def update_booking_status(code: str, body: BookingStatusIn, db: Session = Depend
     if not b:
         raise HTTPException(status_code=404, detail="Booking not found")
     b.status = body.status
+    if body.diagnosis:
+        b.diagnosis_notes = body.diagnosis
     if body.quote_amount is not None:
         b.estimated_cost = body.quote_amount
     if body.status == "Completed":
