@@ -13,7 +13,7 @@ interface Laptop3DViewerProps {
 export function Laptop3DViewer({
   activeIssue = "Screen",
   height = 250,
-  modelUrl = "/models/laptop.glb",
+  modelUrl,
 }: Laptop3DViewerProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const issueRef = useRef(activeIssue);
@@ -152,35 +152,37 @@ export function Laptop3DViewer({
     lidGroup.add(scr);
     disposables.push(lidGeo, bezelGeo, scrGeo);
 
-    // Try loading custom CGTrader .glb model from /models/laptop.glb
-    const loader = new GLTFLoader();
+    // Try loading custom .glb model only when modelUrl is explicitly provided
     let cancelled = false;
-    loader.load(
-      modelUrl,
-      (gltf) => {
-        if (cancelled) return;
-        fallbackGroup.visible = false;
-        const model = gltf.scene;
-        const box = new THREE.Box3().setFromObject(model);
-        const size = box.getSize(new THREE.Vector3());
-        const maxDim = Math.max(size.x, size.y, size.z) || 1;
-        const scale = 2.8 / maxDim;
-        model.scale.setScalar(scale);
-        const center = box.getCenter(new THREE.Vector3());
-        model.position.sub(center.multiplyScalar(scale));
-        model.position.y += 0.35;
-        root.add(model);
-        if (gltf.animations && gltf.animations.length > 0) {
-          mixer = new THREE.AnimationMixer(model);
-          gltf.animations.forEach((clip) => mixer?.clipAction(clip).play());
+    if (modelUrl) {
+      const loader = new GLTFLoader();
+      loader.load(
+        modelUrl,
+        (gltf) => {
+          if (cancelled) return;
+          fallbackGroup.visible = false;
+          const model = gltf.scene;
+          const box = new THREE.Box3().setFromObject(model);
+          const size = box.getSize(new THREE.Vector3());
+          const maxDim = Math.max(size.x, size.y, size.z) || 1;
+          const scale = 2.8 / maxDim;
+          model.scale.setScalar(scale);
+          const center = box.getCenter(new THREE.Vector3());
+          model.position.sub(center.multiplyScalar(scale));
+          model.position.y += 0.35;
+          root.add(model);
+          if (gltf.animations && gltf.animations.length > 0) {
+            mixer = new THREE.AnimationMixer(model);
+            gltf.animations.forEach((clip) => mixer?.clipAction(clip).play());
+          }
+          setUsingGltf(true);
+        },
+        undefined,
+        () => {
+          // Fallback already visible
         }
-        setUsingGltf(true);
-      },
-      undefined,
-      () => {
-        // Fallback already visible
-      }
-    );
+      );
+    }
 
     // Pointer orbit
     let dragging = false;
@@ -208,12 +210,15 @@ export function Laptop3DViewer({
     ro.observe(el);
 
     let raf = 0;
-    const clock = new THREE.Clock();
+    let prevTime = performance.now();
+    let elapsed = 0;
 
     const animate = () => {
       raf = requestAnimationFrame(animate);
-      const dt = clock.getDelta();
-      const elapsed = clock.elapsedTime;
+      const now = performance.now();
+      const dt = Math.min((now - prevTime) / 1000, 0.1);
+      prevTime = now;
+      elapsed += dt;
       if (mixer) mixer.update(dt);
       if (!dragging) targetRotY += 0.004;
       root.rotation.y += (targetRotY - root.rotation.y) * 0.08;
