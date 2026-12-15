@@ -135,7 +135,7 @@ export function WorkspaceShell({
 
       {/* Main Workspace */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="theme-rail flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
+        <header className="theme-rail sticky top-0 z-30 flex items-center justify-between gap-3 border-b px-4 py-3 backdrop-blur-md sm:px-7">
           <div className="flex flex-1 items-center gap-2.5">
             <button
               onClick={() => setMobileNavOpen(true)}
@@ -168,14 +168,15 @@ export function WorkspaceShell({
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-7">
+          <div className="mx-auto max-w-7xl">
           {onDateFilter && (
-            <div className="mb-5 flex flex-wrap items-center gap-2">
+            <div className="mb-5 flex items-center gap-2 overflow-x-auto pb-1">
               {["All dates", "Today", "This week", "This Month"].map((d) => (
                 <button
                   key={d}
                   onClick={() => onDateFilter(d)}
-                  className={`rounded-full px-3.5 py-1 text-xs font-semibold transition ${
+                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                     dateFilter === d
                       ? "bg-gradient-to-r from-cyan-500 to-indigo-500 text-white shadow-sm"
                       : "theme-input theme-muted hover:text-[var(--ink)]"
@@ -208,6 +209,7 @@ export function WorkspaceShell({
           </div>
 
           {children}
+          </div>
         </main>
       </div>
     </div>

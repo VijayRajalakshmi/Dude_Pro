@@ -215,7 +215,8 @@ export default function CustomerDashboardPage() {
           <div className="grid gap-5 lg:grid-cols-12">
             <div className="bento-card rounded-2xl p-5 lg:col-span-7">
               <h3 className="mb-3 text-sm font-bold text-[var(--ink)]">My Bookings</h3>
-              <table className="w-full text-left text-xs">
+              <div className="-mx-2 overflow-x-auto px-2">
+              <table className="w-full min-w-[540px] text-left text-xs">
                 <thead className="border-b border-[var(--border)] text-[11px] uppercase theme-muted">
                   <tr><th className="py-2">Code</th><th>Device &amp; Issue</th><th>Engineer</th><th>Status</th><th>Actions</th></tr>
                 </thead>
@@ -240,6 +241,7 @@ export default function CustomerDashboardPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
               {reviewBooking && (
                 <form onSubmit={submitReview} className="mt-4 rounded-2xl theme-input p-4 text-xs">
                   <div className="flex items-center justify-between font-bold text-[var(--ink)]">
@@ -377,7 +379,8 @@ export default function CustomerDashboardPage() {
 
         {tab === "payments" && (
           <div className="bento-card rounded-2xl p-5">
-            <table className="w-full text-left text-xs">
+            <div className="-mx-2 overflow-x-auto px-2">
+            <table className="w-full min-w-[520px] text-left text-xs">
               <thead className="border-b border-[var(--border)] text-[11px] uppercase theme-muted">
                 <tr><th className="py-2">Txn</th><th>Ticket</th><th>Method</th><th>Amount</th><th>Status</th><th>Action</th></tr>
               </thead>
@@ -398,6 +401,7 @@ export default function CustomerDashboardPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         )}
 

@@ -174,22 +174,22 @@ export default function EngineerPortalPage() {
         dateFilter={dateFilter}
         onDateFilter={setDateFilter}
         sectionEyebrow="FIELD OPERATIONS"
-        sectionTitle={tab === "desk" ? "Daily Desk" : tab === "open" ? "Open Jobs Queue" : tab === "assigned" ? "My Assigned Jobs" : "My Profile"}
+        sectionTitle={tab === "desk" ? "Daily Desk" : tab === "open" ? "Open Jobs Queue" : tab === "assigned" ? "My Assigned Jobs" : tab === "chat" ? "Customer Chat" : "My Profile"}
         sectionDesc="Toggle your availability online to pick open customer repair jobs."
         onRefresh={() => me && loadData(me.id)}
         primaryAction={{ label: isOnline ? "Go Offline" : "⚡ Go Online", onClick: toggleOnline }}
       >
-        <div className="mb-5 grid gap-4 sm:grid-cols-4">
+        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
           <div className={`${isOnline ? "bento-emerald" : "bento-card"} rounded-2xl p-4`}>
-            <div className="theme-muted flex items-center justify-between text-xs">
+            <div className="theme-muted flex items-center justify-between text-[11px] font-semibold">
               <span>Availability</span>
               <span className={`h-2.5 w-2.5 rounded-full ${isOnline ? "bg-emerald-400 animate-ping" : "bg-slate-500"}`} />
             </div>
-            <div className="mt-2 text-2xl font-extrabold">{isOnline ? "Online" : "Offline"}</div>
+            <div className="mt-1.5 text-xl font-extrabold sm:text-2xl">{isOnline ? "Online" : "Offline"}</div>
           </div>
-          <div className="bento-amber rounded-2xl p-4"><div className="theme-muted text-xs">Open Queue</div><div className="mt-2 text-2xl font-extrabold">{openJobs.length}</div></div>
-          <div className="bento-blue rounded-2xl p-4"><div className="theme-muted text-xs">My Assigned Jobs</div><div className="mt-2 text-2xl font-extrabold">{myJobs.length}</div></div>
-          <div className="bento-emerald rounded-2xl p-4"><div className="theme-muted text-xs">Est. Payout (70%)</div><div className="mt-2 text-2xl font-extrabold">₹{Math.round(myJobs.reduce((s, j) => s + j.estimated_cost * 0.7, 0)).toLocaleString("en-IN")}</div></div>
+          <div className="bento-amber rounded-2xl p-4"><div className="theme-muted text-[11px] font-semibold">Open Queue</div><div className="mt-1.5 text-xl font-extrabold tabular-nums sm:text-2xl">{openJobs.length}</div></div>
+          <div className="bento-blue rounded-2xl p-4"><div className="theme-muted text-[11px] font-semibold">My Assigned Jobs</div><div className="mt-1.5 text-xl font-extrabold tabular-nums sm:text-2xl">{myJobs.length}</div></div>
+          <div className="bento-emerald rounded-2xl p-4"><div className="theme-muted text-[11px] font-semibold">Est. Payout (70%)</div><div className="mt-1.5 text-xl font-extrabold tabular-nums sm:text-2xl">₹{Math.round(myJobs.reduce((s, j) => s + j.estimated_cost * 0.7, 0)).toLocaleString("en-IN")}</div></div>
         </div>
 
         <div className="grid gap-5 md:grid-cols-2">
@@ -223,24 +223,27 @@ export default function EngineerPortalPage() {
               ) : (
                 <div className="space-y-2.5">
                   {myJobs.map((b) => (
-                    <div key={b.code} className="rounded-xl theme-input p-3.5 text-xs">
-                      <div className="flex justify-between font-mono font-bold text-cyan-400"><span>#{b.code}</span><span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] text-emerald-300">{b.status}</span></div>
-                      <div className="mt-1 text-sm font-bold text-[var(--ink)]">{b.brand} · {b.issue}</div>
-                      <div className="mt-0.5 theme-muted">👤 {b.customer_name} ({b.customer_phone})</div>
-                      {b.address && <div className="mt-0.5 theme-muted text-[11px]">📍 {b.address}</div>}
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    <div key={b.code} className="rounded-xl theme-input p-4 text-xs">
+                      <div className="flex items-center justify-between font-mono font-bold text-cyan-400">
+                        <span>#{b.code}</span>
+                        <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] text-emerald-300">{b.status}</span>
+                      </div>
+                      <div className="mt-1.5 text-sm font-bold text-[var(--ink)]">{b.brand} · {b.issue}</div>
+                      <div className="mt-1 theme-muted">👤 {b.customer_name} · {b.customer_phone}</div>
+                      {b.address && <div className="mt-0.5 theme-muted text-[11px] leading-relaxed">📍 {b.address}</div>}
+                      <div className="mt-3 flex flex-wrap gap-2 border-t border-[var(--border)] pt-3">
                         {b.address && (
-                          <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address)}`} target="_blank" rel="noreferrer" className="rounded-lg border border-[var(--border)] px-2.5 py-1 font-bold hover:border-cyan-400">🗺️ Navigate</a>
+                          <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.address)}`} target="_blank" rel="noreferrer" className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 font-semibold hover:border-cyan-400">🗺️ Navigate</a>
                         )}
-                        <button onClick={() => { setChatCode(b.code); setTab("chat"); }} className="rounded-lg border border-[var(--border)] px-2.5 py-1 font-bold hover:border-cyan-400">💬 Chat</button>
+                        <button onClick={() => { setChatCode(b.code); setTab("chat"); }} className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 font-semibold hover:border-cyan-400">💬 Chat</button>
                         {b.status !== "Completed" && (
-                          <button onClick={() => { setDiagJob(b); setDiagNotes(b.diagnosis_notes || ""); setDiagQuote(b.estimated_cost); }} className="rounded-lg bg-cyan-500 px-2.5 py-1 font-bold text-white">🔧 Diagnose &amp; Quote</button>
+                          <button onClick={() => { setDiagJob(b); setDiagNotes(b.diagnosis_notes || ""); setDiagQuote(b.estimated_cost); }} className="rounded-lg bg-cyan-500 px-2.5 py-1.5 font-bold text-white">🔧 Diagnose</button>
                         )}
                         {b.status !== "Completed" && (
-                          <button onClick={() => setQrJob(b)} className="rounded-lg bg-indigo-500 px-2.5 py-1 font-bold text-white">📱 UPI QR</button>
+                          <button onClick={() => setQrJob(b)} className="rounded-lg bg-indigo-500 px-2.5 py-1.5 font-bold text-white">📱 UPI QR</button>
                         )}
-                        {b.status === "Assigned" && <button onClick={() => setJobStatus(b.code, "In Progress")} className="rounded-lg bg-cyan-500/20 px-2.5 py-1 font-bold text-cyan-400">Start</button>}
-                        {b.status !== "Completed" && <button onClick={() => setJobStatus(b.code, "Completed")} className="rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white">Complete ✓</button>}
+                        {b.status === "Assigned" && <button onClick={() => setJobStatus(b.code, "In Progress")} className="rounded-lg bg-cyan-500/20 px-2.5 py-1.5 font-bold text-cyan-400">Start</button>}
+                        {b.status !== "Completed" && <button onClick={() => setJobStatus(b.code, "Completed")} className="rounded-lg bg-emerald-600 px-2.5 py-1.5 font-bold text-white">Complete ✓</button>}
                       </div>
                     </div>
                   ))}
