@@ -177,6 +177,13 @@ ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.service_reviews ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 
+-- Grant schema, table, and sequence privileges for Supabase API roles
+GRANT USAGE ON SCHEMA public TO postgres, anon, authenticated, service_role;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO postgres, service_role;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO postgres, service_role;
+GRANT SELECT ON public.tickets, public.chat_messages TO authenticated;
+GRANT SELECT ON public.service_reviews TO anon, authenticated;
+
 -- Idempotent RLS policies (Service role used by Next.js API routes bypasses RLS)
 DO $$
 BEGIN
